@@ -125,6 +125,57 @@ function casapay_wc_get_order_email_alias( $order, $fetch_if_missing = false ) {
 }
 
 /**
+ * Deposit options for the current cart, for plugins that show their own totals.
+ *
+ * Amounts are in major units (e.g. 1000.00). `fee` is what the choice adds to the order today:
+ * the deposit for deposit_upfront, the first guarantee payment for deposit_guaranteed.
+ *
+ * @return array{cover:float,currency:string,selected:?string,options:array}|null Null when the cart has no CasaPay rental with a deposit.
+ */
+function casapay_wc_get_deposit_options() {
+	if ( ! function_exists( 'WC' ) || ! WC()->cart ) {
+		return null;
+	}
+	$rental  = Casapay_WC_Cart::get_rental( WC()->cart );
+	$options = Casapay_WC_Cart::get_options( WC()->cart );
+	if ( ! $rental || ! $options ) {
+		return null;
+	}
+	return array(
+		'cover'    => (float) $rental['config']['cover'],
+		'currency' => get_woocommerce_currency(),
+		'selected' => Casapay_WC_Cart::selected_mode( $options ),
+		'options'  => $options,
+	);
+}
+
+/**
+ * The deposit option currently selected in the cart (one entry of casapay_wc_get_deposit_options()['options']).
+ *
+ * @return array|null
+ */
+function casapay_wc_get_selected_deposit() {
+	$data = casapay_wc_get_deposit_options();
+	return $data && $data['selected'] ? $data['options'][ $data['selected'] ] : null;
+}
+
+/**
+ * Selects deposit_upfront or deposit_guaranteed for the current cart and recalculates the cart totals,
+ * so WC()->cart->get_total() includes the matching fee line straight away.
+ *
+ * @param string $mode deposit_upfront | deposit_guaranteed.
+ * @return bool False when the mode is not offered for this cart.
+ */
+function casapay_wc_set_deposit_mode( $mode ) {
+	$data = casapay_wc_get_deposit_options();
+	if ( ! $data || ! isset( $data['options'][ $mode ] ) || ! Casapay_WC_Cart::set_mode( $mode ) ) {
+		return false;
+	}
+	WC()->cart->calculate_totals();
+	return true;
+}
+
+/**
  * All CasaPay aliases of one customer, keyed by order ID (newest first).
  *
  * @param int $user_id Customer user ID.

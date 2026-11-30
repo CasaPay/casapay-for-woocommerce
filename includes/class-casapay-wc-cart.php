@@ -214,10 +214,21 @@ class Casapay_WC_Cart {
 		return isset( $options[ $default ] ) ? $default : array_key_first( $options );
 	}
 
+	/**
+	 * Stores the customer's deposit choice for this cart. The fee line follows on the next totals calculation.
+	 *
+	 * @return bool False for an unknown mode or when there is no customer session.
+	 */
 	public static function set_mode( $mode ) {
-		if ( WC()->session && in_array( $mode, array( 'deposit_upfront', 'deposit_guaranteed' ), true ) ) {
-			WC()->session->set( self::SESSION_KEY, $mode );
+		if ( ! WC()->session || ! in_array( $mode, array( 'deposit_upfront', 'deposit_guaranteed' ), true ) ) {
+			return false;
 		}
+		$previous = WC()->session->get( self::SESSION_KEY );
+		WC()->session->set( self::SESSION_KEY, $mode );
+		if ( $previous !== $mode ) {
+			do_action( 'casapay_wc_deposit_mode_changed', $mode, $previous );
+		}
+		return true;
 	}
 
 	public static function add_fees( $cart ) {
@@ -321,20 +332,26 @@ class Casapay_WC_Cart {
 
 	public static function store_api_data() {
 		$options = WC()->cart ? self::get_options( WC()->cart ) : array();
+		$rental  = WC()->cart ? self::get_rental( WC()->cart ) : null;
 		return array(
 			'options'  => array_values(
 				array_map(
 					function ( $o ) {
 						return array(
-							'mode'    => $o['mode'],
-							'label'   => $o['label'],
-							'summary' => $o['summary'],
+							'mode'      => $o['mode'],
+							'label'     => $o['label'],
+							'summary'   => $o['summary'],
+							'fee'       => $o['fee'],
+							'fee_label' => $o['fee_label'],
+							'due_today' => $o['due_today'],
+							'monthly'   => $o['monthly'],
 						);
 					},
 					$options
 				)
 			),
 			'selected' => self::selected_mode( $options ),
+			'cover'    => $rental ? $rental['config']['cover'] : null,
 		);
 	}
 
@@ -348,6 +365,11 @@ class Casapay_WC_Cart {
 			'selected' => array(
 				'description' => 'Selected deposit mode.',
 				'type'        => array( 'string', 'null' ),
+				'readonly'    => true,
+			),
+			'cover'    => array(
+				'description' => 'Cover (deposit) amount of the rental in the cart, in major units.',
+				'type'        => array( 'number', 'null' ),
 				'readonly'    => true,
 			),
 		);
