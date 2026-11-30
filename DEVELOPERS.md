@@ -116,6 +116,63 @@ add_filter( 'casapay_wc_cover_amount', function ( float $cover, WC_Product $prod
 
 Never take the amount straight from the request, or a customer could lower their own deposit. The amount is capped at 15,000 and only applies to `ontime` and `cover` rentals. The customer still chooses "deposit now" or "CasaPay guarantee" at checkout. When the order is created, the amount is saved on the order line. The CasaPay session uses that saved amount with the fixed `deposit_mode`, so the customer does not choose again on CasaPay's page. If CasaPay reports a different cover amount or deposit option, the plugin adds an order note.
 
+### Deposit choice and totals in your own plugin
+
+The deposit choice adds one WooCommerce fee line to the cart: **Deposit** (the cover amount) or **CasaPay guarantee, first month**. `WC()->cart->get_total()` always includes it. A plugin that shows its own total or booking summary should read it from these helpers instead of calculating it.
+
+**PHP**
+
+```php
+$deposit = casapay_wc_get_deposit_options(); // null when the cart has no rental with a deposit
+// [
+//   'cover'    => 1000.0,
+//   'currency' => 'EUR',
+//   'selected' => 'deposit_upfront',          // or deposit_guaranteed
+//   'options'  => [
+//     'deposit_upfront'    => [ 'mode' => …, 'label' => 'Pay the deposit now', 'fee' => 1000.0, 'fee_label' => 'Deposit',
+//                               'due_today' => 1900.0, 'monthly' => null, 'summary' => 'Due today 1.900,00 €' ],
+//     'deposit_guaranteed' => [ …, 'fee' => 12.0, 'due_today' => 912.0, 'monthly' => 12.0, … ],
+//   ],
+// ]
+
+$selected = casapay_wc_get_selected_deposit();   // the selected entry of 'options', or null
+$total    = WC()->cart->get_total( 'edit' );     // already includes $selected['fee']
+
+// Your own deposit / no-deposit buttons: select the option and recalculate the cart.
+casapay_wc_set_deposit_mode( 'deposit_guaranteed' ); // false if that option is not offered
+```
+
+Amounts are in major units. `fee` is what the choice adds to the order today. For `deposit_guaranteed`, `monthly` is the recurring guarantee fee CasaPay charges later. It is not part of the order total.
+
+The `casapay_wc_deposit_mode_changed` action fires as `( $mode, $previous )` whenever the choice changes.
+
+**JavaScript**
+
+When the customer switches the option in the CasaPay payment box, the plugin fires this event after WooCommerce has recalculated the totals. It fires in both the classic and the block checkout.
+
+```js
+document.body.addEventListener( 'casapay:deposit-mode-changed', ( e ) => {
+    // e.detail.mode === 'deposit_upfront' | 'deposit_guaranteed'
+    refreshMyBookingSummary();
+} );
+```
+
+To read the amounts or set the option from your own script, use the Store API. The cart response has them under `extensions.casapay` (`options[].fee`, `options[].due_today`, `options[].monthly`, `selected`, `cover`):
+
+```js
+// Block checkout: updates the cart store and the order summary.
+wc.blocksCheckout.extensionCartUpdate( { namespace: 'casapay', data: { deposit_mode: 'deposit_upfront' } } );
+
+// Any page: Store API request (send the Nonce header from a previous Store API response).
+fetch( '/wp-json/wc/store/v1/cart/extensions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Nonce: storeApiNonce },
+    body: JSON.stringify( { namespace: 'casapay', data: { deposit_mode: 'deposit_upfront' } } ),
+} ).then( ( r ) => r.json() ); // the updated cart, incl. totals and extensions.casapay
+```
+
+In the classic checkout, a radio or select named `casapay_deposit_mode` inside the checkout form works too. Change it and trigger `update_checkout`.
+
 ### Other filters
 
 | Filter | Default | What it does |

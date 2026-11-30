@@ -21,7 +21,12 @@
 			// Recalculates the cart on the server; the fee line and total update in the order summary.
 			Promise.resolve(
 				window.wc.blocksCheckout.extensionCartUpdate( { namespace: 'casapay', data: { deposit_mode: mode } } )
-			).finally( () => setBusy( false ) );
+			)
+				.then( () => {
+					// The cart store now has the new totals; tell other scripts (e.g. a booking summary) to refresh.
+					document.body.dispatchEvent( new CustomEvent( 'casapay:deposit-mode-changed', { detail: { mode } } ) );
+				} )
+				.finally( () => setBusy( false ) );
 		};
 
 		return el(
