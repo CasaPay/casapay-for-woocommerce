@@ -67,9 +67,11 @@ Your store currency must be EUR or GBP.
 
 == Frequently Asked Questions ==
 
-= Why does the tenant choose the deposit option in WooCommerce and not on CasaPay's page? =
+= Where does the tenant choose the deposit option: in WooCommerce or on CasaPay's page? =
 
-So the order total is right before the order is created. Paying the deposit now and using a guarantee cost different amounts today. If the choice were made on CasaPay's page, the WooCommerce order, its confirmation e-mail and its invoice would show the wrong total.
+You decide for each product, with **Deposit options**. By default the tenant chooses in the WooCommerce checkout, so the order total is right before the order is created.
+
+With **Customer chooses on CasaPay's page**, the checkout total holds the rent only. The checkout tells the tenant that the deposit or guarantee is chosen on CasaPay's page and is not in the total yet. Once CasaPay confirms the payment, the plugin adds the chosen line (Deposit or CasaPay guarantee, first month) to the order. The order, its confirmation e-mail and its invoice then show what was paid.
 
 = Can a cart hold more than one rental? =
 

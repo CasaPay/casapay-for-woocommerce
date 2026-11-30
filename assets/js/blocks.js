@@ -33,6 +33,7 @@
 			'div',
 			{ className: 'casapay-wc' },
 			data.description ? el( 'p', null, decodeEntities( data.description ) ) : null,
+			ext.note ? el( 'p', { className: 'casapay-wc-choice-note' }, ext.note ) : null,
 			options.length
 				? el(
 						'fieldset',

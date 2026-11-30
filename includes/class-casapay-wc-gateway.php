@@ -139,6 +139,12 @@ class Casapay_WC_Gateway extends WC_Payment_Gateway {
 			return;
 		}
 
+		$note = Casapay_WC_Cart::choice_note();
+		if ( '' !== $note ) {
+			echo '<p class="casapay-wc-choice-note">' . esc_html( $note ) . '</p>';
+			return;
+		}
+
 		$options  = Casapay_WC_Cart::get_options( WC()->cart );
 		$selected = Casapay_WC_Cart::selected_mode( $options );
 		if ( ! $options ) {
@@ -161,7 +167,7 @@ class Casapay_WC_Gateway extends WC_Payment_Gateway {
 
 	public function validate_fields() {
 		$rental = Casapay_WC_Cart::get_rental();
-		if ( $rental && $rental['config']['cover'] > 0 && ! Casapay_WC_Cart::get_options( WC()->cart ) ) {
+		if ( $rental && $rental['config']['cover'] > 0 && ! Casapay_WC_Cart::choice_at_casapay( $rental ) && ! Casapay_WC_Cart::get_options( WC()->cart ) ) {
 			wc_add_notice( __( 'We could not get the CasaPay guarantee price right now. Please try again in a few minutes.', 'casapay-for-woocommerce' ), 'error' );
 			return false;
 		}

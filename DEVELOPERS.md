@@ -116,6 +116,15 @@ add_filter( 'casapay_wc_cover_amount', function ( float $cover, WC_Product $prod
 
 Never take the amount straight from the request, or a customer could lower their own deposit. The amount is capped at 15,000 and only applies to `ontime` and `cover` rentals. The customer still chooses "deposit now" or "CasaPay guarantee" at checkout. When the order is created, the amount is saved on the order line. The CasaPay session uses that saved amount with the fixed `deposit_mode`, so the customer does not choose again on CasaPay's page. If CasaPay reports a different cover amount or deposit option, the plugin adds an order note.
 
+### Deposit choice on CasaPay's page
+
+When a product's **Deposit options** is *Customer chooses on CasaPay's page*, the session is sent with `deposit_mode: "choice"`. Nothing is added to the cart, and `casapay_wc_get_deposit_options()` returns `null`. The checkout shows a note instead of radio buttons. It is also available in the Store API as `extensions.casapay.note`. After CasaPay confirms the payment, the plugin reads `cover.resolved_mode` and adds the matching fee line to the order before marking it paid:
+
+- `deposit_upfront`: **Deposit** = cover amount.
+- `deposit_guaranteed`: **CasaPay guarantee, first month** = what CasaPay charged above the order total. If CasaPay charged nothing extra, no line is added.
+
+`_casapay_deposit_mode` is then `choice` and `_casapay_resolved_mode` is what the tenant picked.
+
 ### Deposit choice and totals in your own plugin
 
 The deposit choice adds one WooCommerce fee line to the cart: **Deposit** (the cover amount) or **CasaPay guarantee, first month**. `WC()->cart->get_total()` always includes it. A plugin that shows its own total or booking summary should read it from these helpers instead of calculating it.

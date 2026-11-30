@@ -55,9 +55,10 @@ class Casapay_WC_Product {
 				'id'          => self::META_OPTIONS,
 				'label'       => __( 'Deposit options', 'casapay-for-woocommerce' ),
 				'desc_tip'    => true,
-				'description' => __( 'What the customer can choose at checkout.', 'casapay-for-woocommerce' ),
+				'description' => __( 'What the customer can choose, and where. When the choice is made on CasaPay\'s page, the checkout total holds the rent only; the deposit or guarantee line is added to the order once CasaPay confirms the payment.', 'casapay-for-woocommerce' ),
 				'options'     => array(
-					'both'               => __( 'Customer chooses: deposit now or CasaPay guarantee', 'casapay-for-woocommerce' ),
+					'both'               => __( 'Customer chooses on this site: deposit now or CasaPay guarantee', 'casapay-for-woocommerce' ),
+					'choice'             => __( 'Customer chooses on CasaPay\'s page: deposit now or CasaPay guarantee', 'casapay-for-woocommerce' ),
 					'deposit_upfront'    => __( 'Deposit paid now only', 'casapay-for-woocommerce' ),
 					'deposit_guaranteed' => __( 'CasaPay guarantee only', 'casapay-for-woocommerce' ),
 				),
@@ -77,7 +78,7 @@ class Casapay_WC_Product {
 		if ( ! in_array( $type, array( '', 'ontime', 'cover', 'payment_link' ), true ) ) {
 			$type = '';
 		}
-		if ( ! in_array( $options, array( 'both', 'deposit_upfront', 'deposit_guaranteed' ), true ) ) {
+		if ( ! in_array( $options, array( 'both', 'choice', 'deposit_upfront', 'deposit_guaranteed' ), true ) ) {
 			$options = 'both';
 		}
 		if ( '' === $type || 'payment_link' === $type ) {
@@ -158,12 +159,13 @@ class Casapay_WC_Product {
 	 *
 	 * @param string $type    Agreement type.
 	 * @param float  $cover   Cover (deposit) amount.
-	 * @param string $options Deposit options setting: both | deposit_upfront | deposit_guaranteed.
+	 * @param string $options Deposit options setting: both | choice | deposit_upfront | deposit_guaranteed.
+	 *                        "choice" leaves the choice to CasaPay's page: modes is ['choice'].
 	 * @return array{type:string,cover:float,options:string,modes:string[]}
 	 */
 	public static function make_config( $type, $cover, $options ) {
 		$type    = (string) $type;
-		$options = in_array( $options, array( 'deposit_upfront', 'deposit_guaranteed' ), true ) ? $options : 'both';
+		$options = in_array( $options, array( 'choice', 'deposit_upfront', 'deposit_guaranteed' ), true ) ? $options : 'both';
 		$cover   = in_array( $type, array( 'ontime', 'cover' ), true ) ? min( max( 0.0, round( (float) $cover, 2 ) ), (float) self::MAX_COVER ) : 0.0;
 
 		$modes = array();

@@ -178,6 +178,38 @@ class Casapay_WC_Cart {
 		return null;
 	}
 
+	/** True when the rental leaves the deposit choice to CasaPay's page (deposit_mode "choice"). */
+	public static function choice_at_casapay( $rental = null ) {
+		$rental = $rental ? $rental : self::get_rental();
+		return $rental && array( 'choice' ) === $rental['config']['modes'];
+	}
+
+	/** Checkout text for a rental whose deposit option is chosen on CasaPay's page. */
+	public static function choice_note( $rental = null ) {
+		$rental = $rental ? $rental : self::get_rental();
+		if ( ! self::choice_at_casapay( $rental ) ) {
+			return '';
+		}
+		$cover   = $rental['config']['cover'];
+		$cart    = WC()->cart;
+		$option  = $cart ? self::guarantee_option( $cover, self::base_amount( $cart ), get_woocommerce_currency() ) : null;
+		$monthly = $option && $option['monthly'] ? $option['monthly'] : null;
+
+		$text = $monthly
+			? sprintf(
+				/* translators: 1: deposit amount, 2: monthly guarantee fee. */
+				__( 'Deposit: on CasaPay\'s page you choose to pay the %1$s deposit now, or use a CasaPay guarantee instead (%2$s per month).', 'casapay-for-woocommerce' ),
+				casapay_wc_money( $cover ),
+				casapay_wc_money( $monthly )
+			)
+			: sprintf(
+				/* translators: %s: deposit amount. */
+				__( 'Deposit: on CasaPay\'s page you choose to pay the %s deposit now, or use a CasaPay guarantee instead.', 'casapay-for-woocommerce' ),
+				casapay_wc_money( $cover )
+			);
+		return $text . ' ' . __( 'The order total shown here does not include it yet. CasaPay shows the full amount before you pay, and your order confirmation includes it.', 'casapay-for-woocommerce' );
+	}
+
 	/** Cached pricing-preview call. Returns null when CasaPay cannot price the guarantee right now. */
 	private static function pricing_preview( $cover, $first, $currency ) {
 		$key    = 'casapay_pp_' . md5( wp_json_encode( array( casapay_wc_is_test_mode(), $cover, $first, $currency ) ) );
@@ -352,6 +384,7 @@ class Casapay_WC_Cart {
 			),
 			'selected' => self::selected_mode( $options ),
 			'cover'    => $rental ? $rental['config']['cover'] : null,
+			'note'     => self::choice_note( $rental ),
 		);
 	}
 
@@ -370,6 +403,11 @@ class Casapay_WC_Cart {
 			'cover'    => array(
 				'description' => 'Cover (deposit) amount of the rental in the cart, in major units.',
 				'type'        => array( 'number', 'null' ),
+				'readonly'    => true,
+			),
+			'note'     => array(
+				'description' => 'Shown when the deposit option is chosen on CasaPay\'s page.',
+				'type'        => 'string',
 				'readonly'    => true,
 			),
 		);

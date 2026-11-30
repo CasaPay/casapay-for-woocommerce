@@ -303,7 +303,7 @@ class Casapay_WC_Order {
 		}
 
 		$transaction_id = (string) ( $session['payment']['transaction_id'] ?? $session['session_id'] );
-		$resolved       = (string) ( $session['cover']['resolved_mode'] ?? '' );
+		$resolved       = self::normalise_mode( (string) ( $session['cover']['resolved_mode'] ?? '' ) );
 
 		if ( ! empty( $session['payment_agreement_id'] ) ) {
 			$order->update_meta_data( self::META_AGREEMENT_ID, (string) $session['payment_agreement_id'] );
@@ -316,7 +316,7 @@ class Casapay_WC_Order {
 		}
 
 		$expected_mode = (string) $order->get_meta( self::META_MODE );
-		if ( '' !== $expected_mode && '' !== $resolved && $resolved !== $expected_mode ) {
+		if ( '' !== $expected_mode && 'choice' !== $expected_mode && '' !== $resolved && $resolved !== $expected_mode ) {
 			/* translators: 1: deposit mode chosen at checkout, 2: deposit mode reported by CasaPay. */
 			$order->add_order_note( sprintf( __( 'Check this order: %1$s was chosen at checkout, CasaPay reported %2$s.', 'casapay-for-woocommerce' ), $expected_mode, $resolved ) );
 		}
@@ -334,7 +334,11 @@ class Casapay_WC_Order {
 		}
 
 		if ( $order->needs_payment() ) {
-			$cash  = isset( $session['total_cash_amount'] ) ? (float) $session['total_cash_amount'] : (float) ( $session['amount'] ?? 0 );
+			$cash = isset( $session['total_cash_amount'] ) ? (float) $session['total_cash_amount'] : (float) ( $session['amount'] ?? 0 );
+			if ( 'choice' === $expected_mode ) {
+				self::add_resolved_fee( $order, $resolved, $cash );
+			}
+
 			$total = round( (float) $order->get_total(), 2 );
 			$fee   = (float) $order->get_meta( self::META_GUARANTEE_FEE );
 			// CasaPay may report the guarantee fee inside or outside total_cash_amount; accept both.
@@ -361,6 +365,56 @@ class Casapay_WC_Order {
 
 		self::schedule( 'casapay_wc_fetch_agreement', $order->get_id(), 0 );
 		do_action( 'casapay_wc_session_completed', $order, $session );
+	}
+
+	/** CasaPay reports "guarantee"/"upfront" in some payloads and the full mode names in others. */
+	private static function normalise_mode( $mode ) {
+		$map = array(
+			'guarantee'  => 'deposit_guaranteed',
+			'guaranteed' => 'deposit_guaranteed',
+			'upfront'    => 'deposit_upfront',
+		);
+		return $map[ $mode ] ?? $mode;
+	}
+
+	/**
+	 * Deposit chosen on CasaPay's page: add the line the checkout could not know about, so the
+	 * order total matches what CasaPay charged. Deposit = cover amount; guarantee = the first
+	 * guarantee payment, i.e. what CasaPay took on top of the order total. Runs once per order.
+	 */
+	private static function add_resolved_fee( WC_Order $order, $resolved, $cash ) {
+		foreach ( $order->get_fees() as $fee ) {
+			if ( $fee->get_meta( Casapay_WC_Cart::FEE_ITEM_META ) ) {
+				return;
+			}
+		}
+
+		$total = round( (float) $order->get_total(), 2 );
+		if ( 'deposit_upfront' === $resolved ) {
+			$amount = (float) $order->get_meta( self::META_COVER );
+			$label  = __( 'Deposit', 'casapay-for-woocommerce' );
+		} elseif ( 'deposit_guaranteed' === $resolved ) {
+			$amount = round( $cash - $total, 2 );
+			$label  = __( 'CasaPay guarantee, first month', 'casapay-for-woocommerce' );
+			$order->update_meta_data( self::META_GUARANTEE_FEE, (string) max( 0, $amount ) );
+		} else {
+			return;
+		}
+
+		/* translators: %s: deposit option chosen on CasaPay's page. */
+		$order->add_order_note( sprintf( __( 'Deposit option chosen on CasaPay\'s page: %s.', 'casapay-for-woocommerce' ), $resolved ) );
+		if ( $amount < 0.01 ) {
+			return; // Guarantee fee billed separately by CasaPay: nothing to add to this order.
+		}
+
+		$item = new WC_Order_Item_Fee();
+		$item->set_name( $label );
+		$item->set_amount( (string) $amount );
+		$item->set_total( (string) $amount );
+		$item->set_tax_status( 'none' );
+		$item->add_meta_data( Casapay_WC_Cart::FEE_ITEM_META, $resolved, true );
+		$order->add_item( $item );
+		$order->calculate_totals( false );
 	}
 
 	/* -----------------------------------------------------------------
