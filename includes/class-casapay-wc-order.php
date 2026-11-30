@@ -529,14 +529,15 @@ class Casapay_WC_Order {
 		if ( ! $order instanceof WC_Order || $order->get_payment_method() !== 'casapay' ) {
 			return;
 		}
-		$rows = array(
+		$order = self::ensure_alias( $order );
+		$rows  = array(
 			__( 'Session', 'casapay-for-woocommerce' )   => $order->get_meta( self::META_SESSION ),
 			__( 'Agreement type', 'casapay-for-woocommerce' ) => $order->get_meta( self::META_TYPE ),
 			__( 'Deposit', 'casapay-for-woocommerce' )   => $order->get_meta( self::META_RESOLVED ) ? $order->get_meta( self::META_RESOLVED ) : $order->get_meta( self::META_MODE ),
 			__( 'Cover amount', 'casapay-for-woocommerce' ) => '' !== (string) $order->get_meta( self::META_COVER ) ? casapay_wc_money( (float) $order->get_meta( self::META_COVER ), $order->get_currency() ) : '',
 			__( 'Agreement', 'casapay-for-woocommerce' ) => $order->get_meta( self::META_AGREEMENT_REF ) ? $order->get_meta( self::META_AGREEMENT_REF ) : $order->get_meta( self::META_AGREEMENT_ID ),
 			__( 'Guarantee', 'casapay-for-woocommerce' ) => $order->get_meta( self::META_GUARANTEE_ID ),
-			__( 'E-mail alias', 'casapay-for-woocommerce' ) => $order->get_meta( self::META_ALIAS ),
+			__( 'E-mail alias', 'casapay-for-woocommerce' ) => self::alias_status( $order ),
 		);
 		echo '<div class="casapay-wc-admin"><h3>CasaPay</h3><p>';
 		foreach ( $rows as $label => $value ) {
@@ -545,6 +546,46 @@ class Casapay_WC_Order {
 			}
 		}
 		echo '</p></div>';
+	}
+
+	/**
+	 * Opening a paid order without an alias fetches it now, so the alias does not depend only on
+	 * the background job (which never runs when WP-Cron / Action Scheduler is blocked). If the
+	 * agreement ID is missing too, the session is read again first. At most once a minute per order.
+	 */
+	private static function ensure_alias( WC_Order $order ) {
+		if ( $order->needs_payment() || $order->get_meta( self::META_ALIAS ) || '' === (string) $order->get_meta( self::META_SESSION ) ) {
+			return $order;
+		}
+		$throttle = 'casapay_alias_check_' . $order->get_id();
+		if ( get_transient( $throttle ) ) {
+			return $order;
+		}
+		set_transient( $throttle, 1, MINUTE_IN_SECONDS );
+
+		if ( ! $order->get_meta( self::META_AGREEMENT_ID ) ) {
+			self::sync( $order );
+			$order = wc_get_order( $order->get_id() );
+		}
+		if ( $order->get_meta( self::META_AGREEMENT_ID ) ) {
+			self::fetch_agreement( $order->get_id(), false );
+			$order = wc_get_order( $order->get_id() );
+		}
+		return $order;
+	}
+
+	private static function alias_status( WC_Order $order ) {
+		$alias = (string) $order->get_meta( self::META_ALIAS );
+		if ( '' !== $alias ) {
+			return $alias;
+		}
+		if ( $order->needs_payment() ) {
+			return '';
+		}
+		if ( ! $order->get_meta( self::META_AGREEMENT_ID ) ) {
+			return __( 'not available: CasaPay has not returned an agreement for this payment yet', 'casapay-for-woocommerce' );
+		}
+		return __( 'not created by CasaPay yet, checked again when this page is reloaded', 'casapay-for-woocommerce' );
 	}
 
 	public static function classic_personal_code_field( $fields ) {
